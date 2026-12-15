@@ -104,6 +104,32 @@ Times are written without am or pm, and the tools work out which is meant from t
 
 The times in a timesheet are local time, the time on the clock where it was written. 8:00 is 8:00 on every date, and the tools give each entry the time zone offset that was in force on its own day, so a timesheet that runs through the changes to and from daylight time keeps its hours. A date range given to *stnfilter* is whole days on that same clock. The time 24:00 is allowed as the end of a range and means midnight at the end of the day (e.g. "23:30 - 24:00").
 
+### ISO 8601 forms
+
+Dates and times may also be written the way ISO 8601 writes them. The plain forms above keep working, and a log that uses only them is read as it always was.
+
+A date line may be `YYYYMMDD` as well as `YYYY-MM-DD` (20261016 is 2026-10-16).
+
+Each of the two times of an entry may be a plain `H:MM` or `HH:MM`, or an ISO time:
+
+- a clock: `HH:MM`, `HH:MM:SS`, `HHMM` or `HHMMSS`, with an optional `T` in front (`T08:30`);
+- with a zone designator after it: `Z` for UTC, or an offset such as `-08:00`, `-0800` or `-08`;
+- with its own date before the `T`: `2026-10-16T08:30` or `20261016T0830`.
+
+```text
+    T08:30 - T09:15; acme; widgets
+    08:30:15 - 08:45:30; acme; a short call
+    0830 - 0915; acme; basic form
+    08:30Z - 09:30Z; acme; written in UTC
+    2026-10-17T23:30 - 2026-10-18T00:15; night; across midnight
+```
+
+An ISO time is taken exactly as written. It is a 24 hour clock, so `T01:00` is one in the morning, and the tools do not work out morning or afternoon for it as they do for a plain `1:00`. A plain time is a time with no `T`, no seconds, no zone and no date, so `01:00` and `08:30` are plain: use `T01:00` or `0100` to say it is not to be guessed. When one time of an entry is plain and the other is ISO, the plain one is as written too.
+
+A time with no date is on the date of the date line before it, or, for the end of an entry, on the date of its start. An entry whose start has a date needs no date line. A time with no zone is local time, as everywhere else; an end with no zone is in the zone of its start. A time with a zone keeps it, so the offset written is the offset in the output.
+
+An entry may not end before it starts. To cross midnight, give the end its own date, as in the last example. The end of a day may be written `24:00`.
+
 ### Embedding extra text
 
 If the line is not a date or time entry it is ignored.  This allows pre-processors like *shorthand* to integrate easily with a simple timesheet notation file. It also lets you add notes to self or extended descriptions without worry they will get pushed to whatever is down the pipeline after the stn parse is done its job.

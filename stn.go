@@ -29,10 +29,10 @@ const (
 var (
 	dateLineRE       = regexp.MustCompile("^[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]$")
 	legacyDateLineRE = regexp.MustCompile("^[0-1][0-9]/[0-3][0-9]/[0-9][0-9][0-9][0-9]$")
-	entryLineRE      = regexp.MustCompile("^([0-2][0-9]:[0-6][0-9]|[0-9]:[0-6][0-9]) - ([0-2][0-9]:[0-6][0-9]|[0-9]:[0-6][0-9]);")
+	entryLineRE      = regexp.MustCompile("^" + timePattern + " - " + timePattern + ";")
 	// A line that starts like a time range, to catch entries with a typo in
 	// them (a missing or wrong separator, an extra space).
-	startsLikeEntryRE = regexp.MustCompile(`^[0-9]{1,2}:[0-9]{2}\s*-`)
+	startsLikeEntryRE = regexp.MustCompile(`^(?:T?[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?|T[0-9]{4}(?:[0-9]{2})?|` + isoDatePattern + `T[0-9]{2}:?[0-9]{2}(?::?[0-9]{2})?)` + isoZonePattern + `?\s*-`)
 	clockRE           = regexp.MustCompile(`^([0-9]{1,2}):([0-9]{2})$`)
 )
 
@@ -58,13 +58,14 @@ type Entry struct {
  *   line (string) — a line of a timesheet
  *
  * Returns:
- *   bool — true for YYYY-MM-DD and MM/DD/YYYY
+ *   bool — true for YYYY-MM-DD, YYYYMMDD (ISO 8601's basic form) and MM/DD/YYYY
  *
  * Example:
  *   stngo.IsDateLine("2026-10-16") // true
+ *   stngo.IsDateLine("20261016")   // true
  */
 func IsDateLine(line string) bool {
-	if dateLineRE.MatchString(strings.TrimSpace(line)) {
+	if dateLineRE.MatchString(strings.TrimSpace(line)) || basicDateRE.MatchString(strings.TrimSpace(line)) {
 		return true
 	}
 	if legacyDateLineRE.MatchString(strings.TrimSpace(line)) {
@@ -84,10 +85,14 @@ func IsDateLine(line string) bool {
  *
  * Example:
  *   stngo.ParseDateLine("10/16/2026") // "2026-10-16"
+ *   stngo.ParseDateLine("20261016")   // "2026-10-16"
  */
 func ParseDateLine(line string) string {
 	if dateLineRE.MatchString(strings.TrimSpace(line)) {
 		return strings.TrimSpace(line)
+	}
+	if line = strings.TrimSpace(line); basicDateRE.MatchString(line) {
+		return line[0:4] + "-" + line[4:6] + "-" + line[6:8]
 	}
 	if legacyDateLineRE.MatchString(strings.TrimSpace(line)) {
 		parts := strings.SplitN(strings.TrimSpace(line), "/", 3)
@@ -258,15 +263,8 @@ func ParseEntry(activeDate string, line string) (*Entry, error) {
  *   fmt.Println(next.Start.Format("15:04")) // 13:00
  */
 func ParseEntryAfter(activeDate string, line string, previous *Entry) (*Entry, error) {
-	if !IsDateLine(activeDate) {
-		return nil, errors.New("invalid format for active date")
-	}
 	if !IsEntry(line) {
 		return nil, errors.New("invalid format for entry")
-	}
-	day, err := time.ParseInLocation(DateFmt, ParseDateLine(activeDate), time.Local)
-	if err != nil {
-		return nil, err
 	}
 	cells := splitCells(line)
 	if len(cells) < 2 {
@@ -277,9 +275,30 @@ func ParseEntryAfter(activeDate string, line string, previous *Entry) (*Entry, e
 	if err != nil {
 		return nil, err
 	}
-
-	start, end, err := parseRangeElements(day, s, e, previous)
+	first, err := parseTimeToken(s)
 	if err != nil {
+		return nil, err
+	}
+	last, err := parseTimeToken(e)
+	if err != nil {
+		return nil, err
+	}
+
+	var start, end time.Time
+	if first.plain && last.plain {
+		// The plain H:MM form: the date line gives the day, and the morning
+		// or afternoon is worked out from the entry before.
+		if !IsDateLine(activeDate) {
+			return nil, errors.New("invalid format for active date")
+		}
+		day, err := time.ParseInLocation(DateFmt, ParseDateLine(activeDate), time.Local)
+		if err != nil {
+			return nil, err
+		}
+		if start, end, err = parseRangeElements(day, s, e, previous); err != nil {
+			return nil, err
+		}
+	} else if start, end, err = parseISORange(activeDate, first, last); err != nil {
 		return nil, err
 	}
 

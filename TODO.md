@@ -5,7 +5,13 @@ Action items
 Next
 ----
 
-- [ ] Extend parsing to support ISO 8601 date/time standard this would increase flexibility in notating a log file
+- [x] Extend parsing to support ISO 8601 date/time standard this would increase flexibility in notating a log file
+  Done 2026-12-15: date lines YYYYMMDD; entry times as ISO clocks (HH:MM:SS, HHMM, T prefix), with a zone
+  (Z or an offset) or a full date and time (2026-10-16T08:30), taken as written, no morning/afternoon
+  guess. Plain H:MM and HH:MM are unchanged. Not done: week and ordinal dates, durations and the `/`
+  interval form; the Python, Julia and C ports still read only the plain forms; stn.5.html is not rebuilt.
+- [ ] TestParseEntry hardcodes -07:00, so the package tests fail when run in any other time zone
+  (TZ=UTC go test). Found 2026-12-15; it fails the same on the code before the ISO work.
 
 Bugs
 ----
